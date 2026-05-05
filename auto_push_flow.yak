@@ -1,0 +1,53 @@
+hijackSaveHTTPFlow = func(flow /* *yakit.HTTPFlow */, modify /* func(modified *yakit.HTTPFlow) */, drop /* func() */) {
+    url = flow.Url
+    method = flow.Method
+    if method == "" {
+        method = "GET"
+    }
+
+    // 忽略静态资源（与服务端保持一致）
+    lowerUrl = str.ToLower(url)
+    if str.HasSuffix(lowerUrl, ".js") || str.HasSuffix(lowerUrl, ".css") ||
+       str.HasSuffix(lowerUrl, ".png") || str.HasSuffix(lowerUrl, ".jpg") ||
+       str.HasSuffix(lowerUrl, ".jpeg") || str.HasSuffix(lowerUrl, ".gif") ||
+       str.HasSuffix(lowerUrl, ".svg") || str.HasSuffix(lowerUrl, ".woff") ||
+       str.HasSuffix(lowerUrl, ".woff2") || str.HasSuffix(lowerUrl, ".ttf") ||
+       str.HasSuffix(lowerUrl, ".ico") || str.HasSuffix(lowerUrl, ".mp4") ||
+       str.HasSuffix(lowerUrl, ".webp") {
+        return
+    }
+
+    // 使用安全的方式构造 JSON，避免 URL 中的引号破坏 JSON 格式
+    reqB64 = codec.EncodeBase64(flow.Request)
+    respB64 = codec.EncodeBase64(flow.Response)
+
+    bodyDict = make(map[string]string)
+    bodyDict["url"] = url
+    bodyDict["method"] = method
+    bodyDict["request"] = reqB64
+    bodyDict["response"] = respB64
+    body = json.dumps(bodyDict)
+
+    yakit.Info("准备推送: %s %s", method, url)
+
+    // 如需认证，取消下一行注释并填入你的 Token
+    // authHeader = "Authorization: Bearer YOUR_TOKEN_HERE\r\n"
+    authHeader = ""
+
+    rawReq = sprintf(`POST /push_flow HTTP/1.1
+Host: 127.0.0.1:8088
+Content-Type: application/json
+%v
+%v`, authHeader, body)
+
+    rsp, req, err = poc.HTTP(
+        rawReq,
+        poc.https(false),
+    )
+
+    if err != nil {
+        yakit.Info("推送失败: %v", err)
+    } else {
+        yakit.Info("推送成功: %s", url)
+    }
+}
